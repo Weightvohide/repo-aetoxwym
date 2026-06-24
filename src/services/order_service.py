@@ -23,7 +23,7 @@ class OrderService:
 
     def get_order(self, order_id):
         result = with_retry(
-            lambda: self.db.query(f"SELECT * FROM orders WHERE id = {order_id}"),
+            lambda: self.db.query("SELECT * FROM orders WHERE id = %s", (order_id,)),
             max_retries=self.max_retries,
         )
 
@@ -54,10 +54,10 @@ class OrderService:
 
         def fetch():
             results = self.db.query(
-                f"SELECT * FROM orders WHERE user_id = {user_id} LIMIT {per_page} OFFSET {offset}"
+                "SELECT * FROM orders WHERE user_id = %s LIMIT %s OFFSET %s", (user_id, per_page, offset)
             )
             total = self.db.query(
-                f"SELECT COUNT(*) FROM orders WHERE user_id = {user_id}"
+                "SELECT COUNT(*) FROM orders WHERE user_id = %s", (user_id,)
             )[0]["count"]
             return results, total
 

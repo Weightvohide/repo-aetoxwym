@@ -144,6 +144,7 @@ class TestRequestHelpers:
         data, error = parse_request_body("not json")
         assert data is None
         assert error["code"] == 400
+        assert error["message"] == "Invalid JSON in request body"
 
     def test_parse_int_param(self):
         assert parse_int_param({"page": "5"}, "page", default=1) == 5
