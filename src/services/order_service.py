@@ -1,9 +1,19 @@
-import json
-import time
 import logging
-from datetime import datetime, timezone
+
+from src.utils import (
+    with_retry,
+    success_response,
+    error_response,
+    paginated_response,
+    validate_fields,
+    ValidationRule,
+    normalize_pagination,
+    format_datetime_fields,
+)
 
 logger = logging.getLogger(__name__)
+
+DATETIME_FIELDS = ["created_at", "updated_at", "shipped_at"]
 
 
 class OrderService:
@@ -12,137 +22,48 @@ class OrderService:
         self.max_retries = max_retries
 
     def get_order(self, order_id):
-        # Retry logic duplicated from user_service
-        retries = 0
-        while retries < self.max_retries:
-            try:
-                result = self.db.query(f"SELECT * FROM orders WHERE id = {order_id}")
-                break
-            except Exception as e:
-                retries += 1
-                if retries >= self.max_retries:
-                    logger.error(f"Failed after {self.max_retries} retries: {e}")
-                    raise
-                wait_time = 2 ** retries
-                logger.warning(f"Retry {retries}/{self.max_retries}, waiting {wait_time}s")
-                time.sleep(wait_time)
+        result = with_retry(
+            lambda: self.db.query(f"SELECT * FROM orders WHERE id = {order_id}"),
+            max_retries=self.max_retries,
+        )
 
         if not result:
-            return {"status": "error", "code": 404, "message": "Order not found", "data": None}
+            return error_response("Order not found", code=404)
 
-        # Date formatting duplicated from user_service
-        order = result[0]
-        if order.get("created_at"):
-            dt = order["created_at"]
-            if isinstance(dt, datetime):
-                order["created_at"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-        if order.get("updated_at"):
-            dt = order["updated_at"]
-            if isinstance(dt, datetime):
-                order["updated_at"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-        if order.get("shipped_at"):
-            dt = order["shipped_at"]
-            if isinstance(dt, datetime):
-                order["shipped_at"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-        return {"status": "success", "code": 200, "message": "OK", "data": order}
+        order = format_datetime_fields(result[0], DATETIME_FIELDS)
+        return success_response(order)
 
     def create_order(self, data):
-        # Validation logic duplicated from user_service
-        errors = []
-        if not data.get("user_id"):
-            errors.append("user_id is required")
-        elif not isinstance(data["user_id"], int):
-            errors.append("user_id must be an integer")
-
-        if not data.get("items"):
-            errors.append("items is required")
-        elif not isinstance(data["items"], list):
-            errors.append("items must be a list")
-        elif len(data["items"]) < 1:
-            errors.append("items must have at least 1 item")
-
-        if not data.get("shipping_address"):
-            errors.append("shipping_address is required")
-        elif not isinstance(data["shipping_address"], str):
-            errors.append("shipping_address must be a string")
-        elif len(data["shipping_address"]) < 10:
-            errors.append("shipping_address must be at least 10 characters")
+        errors = validate_fields(data, [
+            ValidationRule("user_id", field_type=int),
+            ValidationRule("items", field_type=list, min_length=1),
+            ValidationRule("shipping_address", field_type=str, min_length=10),
+        ])
 
         if errors:
-            return {"status": "error", "code": 400, "message": "; ".join(errors), "data": None}
+            return error_response("; ".join(errors))
 
-        # Retry logic duplicated
-        retries = 0
-        while retries < self.max_retries:
-            try:
-                result = self.db.insert("orders", data)
-                break
-            except Exception as e:
-                retries += 1
-                if retries >= self.max_retries:
-                    logger.error(f"Failed after {self.max_retries} retries: {e}")
-                    raise
-                wait_time = 2 ** retries
-                logger.warning(f"Retry {retries}/{self.max_retries}, waiting {wait_time}s")
-                time.sleep(wait_time)
-
-        return {"status": "success", "code": 201, "message": "Order created", "data": result}
+        result = with_retry(
+            lambda: self.db.insert("orders", data),
+            max_retries=self.max_retries,
+        )
+        return success_response(result, message="Order created", code=201)
 
     def list_orders(self, user_id, page=1, per_page=20):
-        # Pagination logic duplicated from user_service
-        if page < 1:
-            page = 1
-        if per_page < 1:
-            per_page = 1
-        if per_page > 100:
-            per_page = 100
-        offset = (page - 1) * per_page
+        page, per_page, offset = normalize_pagination(page, per_page)
 
-        # Retry logic duplicated
-        retries = 0
-        while retries < self.max_retries:
-            try:
-                results = self.db.query(
-                    f"SELECT * FROM orders WHERE user_id = {user_id} LIMIT {per_page} OFFSET {offset}"
-                )
-                total = self.db.query(
-                    f"SELECT COUNT(*) FROM orders WHERE user_id = {user_id}"
-                )[0]["count"]
-                break
-            except Exception as e:
-                retries += 1
-                if retries >= self.max_retries:
-                    logger.error(f"Failed after {self.max_retries} retries: {e}")
-                    raise
-                wait_time = 2 ** retries
-                logger.warning(f"Retry {retries}/{self.max_retries}, waiting {wait_time}s")
-                time.sleep(wait_time)
+        def fetch():
+            results = self.db.query(
+                f"SELECT * FROM orders WHERE user_id = {user_id} LIMIT {per_page} OFFSET {offset}"
+            )
+            total = self.db.query(
+                f"SELECT COUNT(*) FROM orders WHERE user_id = {user_id}"
+            )[0]["count"]
+            return results, total
 
-        # Date formatting duplicated
+        results, total = with_retry(fetch, max_retries=self.max_retries)
+
         for order in results:
-            if order.get("created_at"):
-                dt = order["created_at"]
-                if isinstance(dt, datetime):
-                    order["created_at"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-            if order.get("updated_at"):
-                dt = order["updated_at"]
-                if isinstance(dt, datetime):
-                    order["updated_at"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-            if order.get("shipped_at"):
-                dt = order["shipped_at"]
-                if isinstance(dt, datetime):
-                    order["shipped_at"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            format_datetime_fields(order, DATETIME_FIELDS)
 
-        return {
-            "status": "success",
-            "code": 200,
-            "message": "OK",
-            "data": {
-                "items": results,
-                "page": page,
-                "per_page": per_page,
-                "total": total,
-                "total_pages": (total + per_page - 1) // per_page,
-            },
-        }
+        return paginated_response(results, total, page, per_page)
