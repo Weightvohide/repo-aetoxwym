@@ -5,11 +5,13 @@ from src.utils import (
     parse_request_body,
     parse_int_param,
     error_response,
+    require_auth,
 )
 
 logger = logging.getLogger(__name__)
 
 
+@require_auth
 def handle_get_order(request, order_service):
     order_id = request.get("path_params", {}).get("id")
 
@@ -28,6 +30,7 @@ def handle_get_order(request, order_service):
         return error_response("Internal server error", code=500)
 
 
+@require_auth
 def handle_create_order(request, order_service):
     error = validate_content_type(request.get("headers", {}))
     if error:
@@ -44,6 +47,7 @@ def handle_create_order(request, order_service):
         return error_response("Internal server error", code=500)
 
 
+@require_auth
 def handle_list_orders(request, order_service):
     params = request.get("query_params", {})
 

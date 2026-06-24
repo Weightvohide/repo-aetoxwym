@@ -23,7 +23,7 @@ class UserService:
 
     def get_user(self, user_id):
         result = with_retry(
-            lambda: self.db.query(f"SELECT * FROM users WHERE id = {user_id}"),
+            lambda: self.db.query("SELECT * FROM users WHERE id = %s", (user_id,)),
             max_retries=self.max_retries,
         )
 
@@ -52,7 +52,7 @@ class UserService:
         page, per_page, offset = normalize_pagination(page, per_page)
 
         def fetch():
-            results = self.db.query(f"SELECT * FROM users LIMIT {per_page} OFFSET {offset}")
+            results = self.db.query("SELECT * FROM users LIMIT %s OFFSET %s", (per_page, offset))
             total = self.db.query("SELECT COUNT(*) FROM users")[0]["count"]
             return results, total
 

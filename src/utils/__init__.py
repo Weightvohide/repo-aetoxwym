@@ -4,6 +4,7 @@ from src.utils.validation import validate_fields, ValidationRule
 from src.utils.pagination import normalize_pagination
 from src.utils.datetime_utils import format_datetime_fields
 from src.utils.request_helpers import validate_content_type, parse_request_body, parse_int_param
+from src.utils.auth import require_auth, authenticate_request
 
 __all__ = [
     "with_retry",
@@ -17,4 +18,6 @@ __all__ = [
     "validate_content_type",
     "parse_request_body",
     "parse_int_param",
+    "require_auth",
+    "authenticate_request",
 ]

@@ -23,8 +23,8 @@ def parse_request_body(body: Any) -> tuple[Optional[dict], Optional[dict]]:
     """
     try:
         return json.loads(body), None
-    except (json.JSONDecodeError, TypeError) as e:
-        return None, error_response(f"Invalid JSON: {str(e)}", code=400)
+    except (json.JSONDecodeError, TypeError):
+        return None, error_response("Invalid JSON in request body", code=400)
 
 
 def parse_int_param(params: dict, key: str, default: int = 0) -> int:

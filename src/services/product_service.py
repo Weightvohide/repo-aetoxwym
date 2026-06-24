@@ -23,7 +23,7 @@ class ProductService:
 
     def get_product(self, product_id):
         result = with_retry(
-            lambda: self.db.query(f"SELECT * FROM products WHERE id = {product_id}"),
+            lambda: self.db.query("SELECT * FROM products WHERE id = %s", (product_id,)),
             max_retries=self.max_retries,
         )
 
@@ -52,16 +52,21 @@ class ProductService:
     def list_products(self, category=None, page=1, per_page=20):
         page, per_page, offset = normalize_pagination(page, per_page)
 
+        params = []
+        count_params = []
         query = "SELECT * FROM products"
         count_query = "SELECT COUNT(*) FROM products"
         if category:
-            query += f" WHERE category = '{category}'"
-            count_query += f" WHERE category = '{category}'"
-        query += f" LIMIT {per_page} OFFSET {offset}"
+            query += " WHERE category = %s"
+            count_query += " WHERE category = %s"
+            params.append(category)
+            count_params.append(category)
+        query += " LIMIT %s OFFSET %s"
+        params.extend([per_page, offset])
 
         def fetch():
-            results = self.db.query(query)
-            total = self.db.query(count_query)[0]["count"]
+            results = self.db.query(query, tuple(params))
+            total = self.db.query(count_query, tuple(count_params))[0]["count"]
             return results, total
 
         results, total = with_retry(fetch, max_retries=self.max_retries)
